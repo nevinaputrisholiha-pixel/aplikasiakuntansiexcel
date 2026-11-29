@@ -45,7 +45,7 @@ export function Navbar() {
             <a href="#unduh-demo">Coba Gratis</a>
           </Button>
           <Button variant="brand" asChild>
-            <a href="#kontak">Beli Sekarang</a>
+            <a href="#produk">Beli Sekarang</a>
           </Button>
         </div>
 
@@ -73,10 +73,14 @@ export function Navbar() {
             ))}
             <div className="flex gap-2 pt-2">
               <Button variant="outline" className="flex-1" asChild>
-                <a href="#unduh-demo">Coba Gratis</a>
+                <a href="#unduh-demo" onClick={() => setOpen(false)}>
+                  Coba Gratis
+                </a>
               </Button>
               <Button variant="brand" className="flex-1" asChild>
-                <a href="#kontak">Beli</a>
+                <a href="#produk" onClick={() => setOpen(false)}>
+                  Beli
+                </a>
               </Button>
             </div>
           </div>
