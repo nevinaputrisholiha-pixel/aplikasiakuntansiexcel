@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+# Halaman pesanan pribadi dan endpoint server tidak perlu diindeks
+Disallow: /order/
+Disallow: /api/
+
+Sitemap: https://aplikasiakuntansiexcel.com/sitemap.xml
