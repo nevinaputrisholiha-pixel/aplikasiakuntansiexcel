@@ -16,7 +16,10 @@ import {
 
 const MASTER_BUCKET = "product-masters";
 const TRIAL_BUCKET = "trial-files";
-const EXPIRY_CELL = "C20";
+// Sel tanggal kedaluwarsa default (dipakai kalau kolom per-produk kosong).
+const DEFAULT_EXPIRY_CELL = "C20";
+// Referensi sel Excel yang sah, mis. C20 atau AB105.
+const CELL_RE = /^[A-Z]{1,3}[1-9][0-9]{0,6}$/;
 export const SIGNED_URL_TTL = 900;
 
 export type TrialRow = {
@@ -40,12 +43,46 @@ export function addOneMonth(d: Date): Date {
   return r;
 }
 
+/**
+ * Sheet + sel tempat tanggal kedaluwarsa ditulis. Per produk lewat kolom
+ * products.trial_expiry_sheet / trial_expiry_cell; kalau kosong: sheet
+ * target_sheet dan sel C20 (perilaku lama). Sel yang bentuknya tidak sah ->
+ * null, supaya tanggal TIDAK pernah ditulis ke tempat yang salah.
+ */
+export function resolveExpiryTarget(p: {
+  target_sheet: string;
+  trial_expiry_sheet?: string | null;
+  trial_expiry_cell?: string | null;
+}): { sheet: string; cell: string } | null {
+  const sheet = (p.trial_expiry_sheet ?? "").trim() || p.target_sheet;
+  const cell = ((p.trial_expiry_cell ?? "").trim() || DEFAULT_EXPIRY_CELL).toUpperCase();
+  if (!sheet || !CELL_RE.test(cell)) return null;
+  return { sheet, cell };
+}
+
 async function loadTrialProduct(productId: string) {
-  const { data } = await supabaseAdmin
+  // Tipe database hasil generate belum mengenal dua kolom baru, jadi pakai handle longgar.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db = supabaseAdmin as any;
+  const { data } = (await db
     .from("products")
-    .select("id, name, active, trial_enabled, trial_master_file_path, target_sheet, target_cell")
+    .select(
+      "id, name, active, trial_enabled, trial_master_file_path, target_sheet, target_cell, trial_expiry_sheet, trial_expiry_cell",
+    )
     .eq("id", productId)
-    .maybeSingle();
+    .maybeSingle()) as {
+    data: {
+      id: string;
+      name: string;
+      active: boolean;
+      trial_enabled: boolean;
+      trial_master_file_path: string | null;
+      target_sheet: string;
+      target_cell: string;
+      trial_expiry_sheet: string | null;
+      trial_expiry_cell: string | null;
+    } | null;
+  };
   if (!data || !data.active || !data.trial_enabled || !data.trial_master_file_path) return null;
   return data;
 }
@@ -120,9 +157,12 @@ export async function claimTrial(
     if (dlErr || !blob) throw new Error("master missing");
     const master = new Uint8Array(await blob.arrayBuffer());
 
+    const expiryTarget = resolveExpiryTarget(product);
+    if (!expiryTarget) throw new Error("invalid trial expiry cell configuration");
+
     const named = personalizeWorkbook(master, product.target_sheet, product.target_cell, companyName).bytes;
     const serial = toExcelDateSerial(expires);
-    const finalBytes = writeNumericCell(named, product.target_sheet, EXPIRY_CELL, serial);
+    const finalBytes = writeNumericCell(named, expiryTarget.sheet, expiryTarget.cell, serial);
 
     const a = inspectWorkbook(master);
     const b = inspectWorkbook(finalBytes);
@@ -133,7 +173,7 @@ export async function claimTrial(
       a.formulaNodes !== b.formulaNodes ||
       a.protectedSheets !== b.protectedSheets ||
       readWorkbookCell(finalBytes, product.target_sheet, product.target_cell) !== companyName ||
-      readWorkbookCell(finalBytes, product.target_sheet, EXPIRY_CELL) !== String(serial)
+      readWorkbookCell(finalBytes, expiryTarget.sheet, expiryTarget.cell) !== String(serial)
     ) {
       throw new Error("validation failed");
     }
