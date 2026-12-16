@@ -419,7 +419,7 @@ export function Chatbot() {
           onKeyDown={(e) => {
             if (e.key === "Escape" && modal === null && bundleCheckout === null) setOpen(false);
           }}
-          className="fixed bottom-4 right-4 z-40 flex h-[min(640px,calc(100dvh-2rem))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-brand-mint/40 bg-white shadow-glow focus:outline-none"
+          className="fixed bottom-4 right-4 z-40 flex h-[min(640px,calc(100dvh-6.5rem))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-brand-mint/40 bg-white shadow-glow focus:outline-none"
         >
           <header className="relative overflow-hidden bg-gradient-brand px-5 py-4 text-white">
             <span
