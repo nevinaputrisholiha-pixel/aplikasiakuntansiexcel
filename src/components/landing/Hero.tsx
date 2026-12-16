@@ -20,7 +20,7 @@ export function Hero() {
         <div className="flex flex-col justify-center">
           <div className="inline-flex w-fit items-center gap-2 rounded-full border border-brand-teal/30 bg-white/70 px-4 py-1.5 text-xs font-semibold text-brand-teal shadow-soft backdrop-blur">
             <Sparkles className="h-3.5 w-3.5" />
-            Solusi Akuntansi Excel #1 untuk UMKM Indonesia
+            Solusi Akuntansi Excel #1 Laporan Keuangan UMKM Indonesia
           </div>
 
           <h1 className="mt-6 text-4xl font-extrabold leading-[1.05] text-brand-navy sm:text-5xl md:text-6xl">
