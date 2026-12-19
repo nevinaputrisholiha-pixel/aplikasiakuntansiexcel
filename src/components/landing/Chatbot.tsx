@@ -154,7 +154,6 @@ export function Chatbot() {
   const [selected, setSelected] = useState<FieldId[]>([]);
   const [chosenField, setChosenField] = useState<FieldId | null>(null);
   const [result, setResult] = useState<Result | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const [showMoreBundles, setShowMoreBundles] = useState(false);
   const [modal, setModal] = useState<null | "checkout" | "trial" | "video">(null);
   const [bundleCheckout, setBundleCheckout] = useState<BundleCheckout | null>(null);
@@ -226,7 +225,6 @@ export function Chatbot() {
     setSelected([]);
     setChosenField(null);
     setResult(null);
-    setShowAll(false);
     setShowMoreBundles(false);
     setModal(null);
     setBundleCheckout(null);
@@ -745,7 +743,7 @@ export function Chatbot() {
                 </p>
 
                 <ul className="mt-3 space-y-1.5">
-                  {(showAll ? resultView.features : resultView.features.slice(0, 6)).map((f) => (
+                  {resultView.features.map((f) => (
                     <li key={f} className="flex items-start gap-2 text-xs font-medium text-brand-navy">
                       <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-white">
                         <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
@@ -754,20 +752,6 @@ export function Chatbot() {
                     </li>
                   ))}
                 </ul>
-                {resultView.features.length > 6 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAll((v) => !v)}
-                    aria-expanded={showAll}
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand-teal underline-offset-4 hover:underline"
-                  >
-                    {showAll ? "Ringkas" : `Lihat semua fitur (${resultView.features.length})`}
-                    <ChevronDown
-                      className={"h-3.5 w-3.5 transition-transform " + (showAll ? "rotate-180" : "")}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
 
                 <div className="mt-3 border-t border-brand-mint/40 pt-3">
                   {resultView.price !== null ? (
