@@ -37,6 +37,7 @@ type FieldId = "jasa" | "dagang" | "manufaktur" | "konstruksi" | "stok" | "bukuk
 type Stage = "busy" | "field" | "version" | "stokType" | "bundle" | "result";
 type Msg = { id: number; from: "bot" | "user"; text: string };
 type Result = { product: Product; tier: Tier; subId: string | null };
+type Flow = { remaining: FieldId[]; picks: Result[]; current: FieldId | null; multi: boolean };
 type BundleCheckout = { id: string; name: string; items: string[]; price: number };
 
 const FIELDS: {
@@ -63,6 +64,8 @@ const STOK_TYPE_QUESTION = "Penjualannya dikelola lewat siapa?";
 const MULTI_TEXT =
   "Wah, usahanya punya lebih dari satu bidang. Kami cek dulu paket bundling yang paling pas ya 🔎";
 const RESULT_TEXT = "Ini rekomendasi yang paling cocok buat Kakak 👇";
+const RESULT_MULTI_TEXT =
+  "Ini pilihan program untuk tiap bidang usaha Kakak. Bandingkan fiturnya dulu ya 👇";
 const BUNDLES_COLLAPSED = 2;
 
 const formatRp = (n: number) => "Rp " + n.toLocaleString("id-ID");
@@ -146,16 +149,142 @@ function BonusNote() {
   );
 }
 
+/** Kartu rekomendasi satu produk, lengkap dengan modal beli / trial / video miliknya sendiri. */
+function ProductCard({
+  result,
+  priceById,
+  trialIds,
+  showWhatsApp,
+}: {
+  result: Result;
+  priceById: Map<string, number>;
+  trialIds: string[];
+  showWhatsApp: boolean;
+}) {
+  const [modal, setModal] = useState<null | "checkout" | "trial" | "video">(null);
+  const { product, tier, subId } = result;
+  const sub = subId ? product.subVariants?.find((s) => s.id === subId) : undefined;
+  const variant =
+    tier === "lengkap" ? product.variants.lengkap : (product.variants.standar ?? product.variants.lengkap);
+  const dbId = sub?.dbProductId ?? variant.dbProductId;
+  const tierLabel = tier === "lengkap" ? "Lengkap" : "Standar";
+  const price = priceById.get(dbId) ?? null;
+  const features = featureList(product, tier, subId);
+  const trialEnabled = trialIds.includes(dbId);
+  const subName = sub?.name ?? null;
+
+  return (
+    <>
+      <div className="rounded-3xl border border-brand-mint/40 bg-white p-4 shadow-card sm:ml-10">
+        <div className="flex items-start gap-3">
+          <span
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${product.accent} text-brand-teal`}
+          >
+            <product.icon className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-base font-extrabold leading-tight text-brand-navy">{product.name}</p>
+            <p className="mt-1 inline-block rounded-full bg-brand-teal/10 px-2.5 py-0.5 text-xs font-bold text-brand-teal">
+              Versi {tierLabel}
+              {subName ? ` · ${subName}` : ""}
+            </p>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs leading-relaxed text-brand-navy/80">{product.description}</p>
+
+        <ul className="mt-3 space-y-1.5">
+          {features.map((f) => (
+            <li key={f} className="flex items-start gap-2 text-xs font-medium text-brand-navy">
+              <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-white">
+                <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
+              </span>
+              <span>{f}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-3 border-t border-brand-mint/40 pt-3">
+          {price !== null ? (
+            <p className="text-3xl font-extrabold text-brand-navy">{formatRp(price)}</p>
+          ) : (
+            <p className="text-sm font-semibold text-brand-navy/60">Memuat harga…</p>
+          )}
+          <p className="text-xs font-medium text-brand-navy/70">Bayar sekali, pakai seumur hidup</p>
+        </div>
+
+        <div className="mt-3">
+          <BonusNote />
+        </div>
+
+        <div className="mt-3 flex flex-col gap-2">
+          <Button variant="brand" size="pill" disabled={price === null} onClick={() => setModal("checkout")}>
+            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+            Beli Sekarang
+          </Button>
+          {trialEnabled && (
+            <Button variant="brandOutline" size="pill" onClick={() => setModal("trial")}>
+              <Gift className="h-4 w-4" aria-hidden="true" />
+              Coba Gratis Dulu
+            </Button>
+          )}
+          <Button variant="brandOutline" size="pill" onClick={() => setModal("video")}>
+            <PlayCircle className="h-4 w-4" aria-hidden="true" />
+            Lihat Video Tutorial
+          </Button>
+          {showWhatsApp && (
+            <Button variant="whatsapp" size="pill" asChild>
+              <a
+                href={getWhatsAppLink(`Halo, saya ingin konsultasi mengenai ${product.name} Versi ${tierLabel}.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                Tanya via WhatsApp
+              </a>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <CheckoutModal
+        open={modal === "checkout"}
+        onOpenChange={(v) => setModal(v ? "checkout" : null)}
+        productId={dbId}
+        productName={product.name}
+        tierLabel={tierLabel}
+        price={price ?? 0}
+      />
+      {trialEnabled && (
+        <TrialModal
+          open={modal === "trial"}
+          onOpenChange={(v) => setModal(v ? "trial" : null)}
+          productId={dbId}
+          productName={product.name}
+          tierLabel={tierLabel}
+        />
+      )}
+      <VideoTutorialModal
+        open={modal === "video"}
+        onOpenChange={(v) => setModal(v ? "video" : null)}
+        productName={product.name}
+        tierLabel={tierLabel}
+        videoId={product.youtubeVideoId[tier]}
+      />
+    </>
+  );
+}
+
 export function Chatbot() {
+
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [typing, setTyping] = useState(false);
   const [stage, setStage] = useState<Stage>("busy");
   const [selected, setSelected] = useState<FieldId[]>([]);
-  const [chosenField, setChosenField] = useState<FieldId | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [flow, setFlow] = useState<Flow>({ remaining: [], picks: [], current: null, multi: false });
+  const [results, setResults] = useState<Result[]>([]);
   const [showMoreBundles, setShowMoreBundles] = useState(false);
-  const [modal, setModal] = useState<null | "checkout" | "trial" | "video">(null);
   const [bundleCheckout, setBundleCheckout] = useState<BundleCheckout | null>(null);
 
   const idRef = useRef(0);
@@ -165,13 +294,14 @@ export function Chatbot() {
   const panelRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
+  const autoRef = useRef(false);
 
   const { data: catalog } = useQuery({
     queryKey: ["public-products"],
     queryFn: () => listPublicProducts(),
     staleTime: 5 * 60_000,
   });
-  const { data: bundleData } = useQuery({
+  const { data: bundleData, isError: bundlesFailed } = useQuery({
     queryKey: ["public-bundles"],
     queryFn: () => listPublicBundles(),
     staleTime: 5 * 60_000,
@@ -223,11 +353,11 @@ export function Chatbot() {
     timers.current = [];
     setMessages([]);
     setSelected([]);
-    setChosenField(null);
-    setResult(null);
+    setFlow({ remaining: [], picks: [], current: null, multi: false });
+    setResults([]);
     setShowMoreBundles(false);
-    setModal(null);
     setBundleCheckout(null);
+    autoRef.current = false;
     botSay(GREETING, () => setStage("field"));
   }, [botSay]);
 
@@ -263,16 +393,70 @@ export function Chatbot() {
     } else {
       el.scrollTop = el.scrollHeight;
     }
-  }, [messages, typing, stage, result]);
+  }, [messages, typing, stage, results]);
 
-  const showResult = useCallback(
-    (product: Product, tier: Tier, subId: string | null) => {
-      botSay(RESULT_TEXT, () => {
-        setResult({ product, tier, subId });
+  const showResults = useCallback(
+    (picks: Result[]) => {
+      botSay(picks.length > 1 ? RESULT_MULTI_TEXT : RESULT_TEXT, () => {
+        setResults(picks);
         setStage("result");
       });
     },
     [botSay],
+  );
+
+  /**
+   * Tanya versi untuk bidang berikutnya. Bidang yang hanya punya satu versi
+   * langsung dimasukkan tanpa ditanya. Bila semua sudah terjawab, tampilkan hasil.
+   */
+  const askNext = useCallback(
+    (remaining: FieldId[], picks: Result[], multi: boolean, lead = "") => {
+      let rest = remaining;
+      let acc = picks;
+      let autoNote: string | null = null;
+      while (rest.length > 0) {
+        const f = FIELDS.find((x) => x.id === rest[0]);
+        const p = f ? products.find((pr) => pr.id === f.productId) : undefined;
+        if (f && p && f.onlyLengkap) {
+          acc = [...acc, { product: p, tier: "lengkap", subId: null }];
+          if (!multi) {
+            autoNote = `Siap, usahanya di bidang ${f.label}. Untuk bidang ini tersedia satu versi lengkap, jadi langsung kami carikan rekomendasinya ya 😊`;
+          }
+          rest = rest.slice(1);
+        } else if (f && p) {
+          break;
+        } else {
+          rest = rest.slice(1); // bidang tak dikenal dilewati
+        }
+      }
+
+      if (rest.length === 0) {
+        if (acc.length === 0) {
+          botSay(MULTI_TEXT, () => setStage("bundle"));
+        } else if (autoNote) {
+          botSay(autoNote, () => showResults(acc));
+        } else {
+          showResults(acc);
+        }
+        return;
+      }
+
+      const field = FIELDS.find((x) => x.id === rest[0])!;
+      setFlow({ remaining: rest, picks: acc, current: field.id, multi });
+      const question = field.id === "stok" ? STOK_VERSION_QUESTION : VERSION_QUESTION;
+      const text = multi
+        ? `${lead}${field.label}: ${question}`
+        : `Siap, usahanya di bidang ${field.label}. ${question}`;
+      botSay(text, () => setStage("version"));
+    },
+    [botSay, showResults],
+  );
+
+  const startProductFlow = useCallback(
+    (ids: FieldId[], lead = "") => {
+      askNext(ids, [], ids.length > 1, lead);
+    },
+    [askNext],
   );
 
   const toggleField = (id: FieldId) => {
@@ -288,42 +472,25 @@ export function Chatbot() {
       botSay(MULTI_TEXT, () => setStage("bundle"));
       return;
     }
-
-    const field = chosen[0];
-    const product = products.find((p) => p.id === field.productId);
-    if (!product) {
-      botSay(MULTI_TEXT, () => setStage("bundle"));
-      return;
-    }
-    setChosenField(field.id);
-
-    if (field.onlyLengkap) {
-      botSay(
-        `Siap, usahanya di bidang ${field.label}. Untuk bidang ini tersedia satu versi lengkap, jadi langsung kami carikan rekomendasinya ya 😊`,
-        () => showResult(product, "lengkap", null),
-      );
-      return;
-    }
-
-    const question = field.id === "stok" ? STOK_VERSION_QUESTION : VERSION_QUESTION;
-    botSay(`Siap, usahanya di bidang ${field.label}. ${question}`, () => setStage("version"));
+    startProductFlow([chosen[0].id]);
   };
 
   const handleVersion = (full: boolean) => {
-    const field = FIELDS.find((f) => f.id === chosenField);
+    const field = FIELDS.find((f) => f.id === flow.current);
     const product = field ? products.find((p) => p.id === field.productId) : undefined;
     if (!field || !product) return;
     pushMessage("user", full ? "Ya, butuh lengkap" : "Cukup yang sederhana dulu");
+    const rest = flow.remaining.slice(1);
 
     if (!full) {
-      showResult(product, "standar", null);
+      askNext(rest, [...flow.picks, { product, tier: "standar", subId: null }], flow.multi);
       return;
     }
     if (field.id === "stok") {
       botSay(STOK_TYPE_QUESTION, () => setStage("stokType"));
       return;
     }
-    showResult(product, "lengkap", null);
+    askNext(rest, [...flow.picks, { product, tier: "lengkap", subId: null }], flow.multi);
   };
 
   const handleStokType = (subId: string) => {
@@ -331,7 +498,8 @@ export function Chatbot() {
     const sub = product?.subVariants?.find((s) => s.id === subId);
     if (!product || !sub) return;
     pushMessage("user", sub.name);
-    showResult(product, "lengkap", subId);
+    const rest = flow.remaining.slice(1);
+    askNext(rest, [...flow.picks, { product, tier: "lengkap", subId }], flow.multi);
   };
 
   const goBundling = () => {
@@ -339,47 +507,40 @@ export function Chatbot() {
     document.getElementById("bundling")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  // ----- data hasil rekomendasi produk tunggal -----
+  // ----- harga dan nama produk dari database -----
   const priceById = new Map((catalog?.products ?? []).map((p) => [p.id, p.price] as const));
   const nameById = new Map((catalog?.products ?? []).map((p) => [p.id, p.name] as const));
-  let resultView: {
-    product: Product;
-    tier: Tier;
-    tierLabel: string;
-    dbId: string;
-    price: number | null;
-    features: string[];
-    trialEnabled: boolean;
-    subName: string | null;
-  } | null = null;
-  if (result) {
-    const { product, tier, subId } = result;
-    const sub = subId ? product.subVariants?.find((s) => s.id === subId) : undefined;
-    const variant =
-      tier === "lengkap"
-        ? product.variants.lengkap
-        : (product.variants.standar ?? product.variants.lengkap);
-    const dbId = sub?.dbProductId ?? variant.dbProductId;
-    resultView = {
-      product,
-      tier,
-      tierLabel: tier === "lengkap" ? "Lengkap" : "Standar",
-      dbId,
-      price: priceById.get(dbId) ?? null,
-      features: featureList(product, tier, subId),
-      trialEnabled: (trialData?.ids ?? []).includes(dbId),
-      subName: sub?.name ?? null,
-    };
-  }
 
   // ----- data rekomendasi bundling (pilihan > 1 bidang) -----
   const selectedFields = FIELDS.filter((f) => selected.includes(f.id));
   const selectedLabels = selectedFields.map((f) => f.label).join(", ");
-  const bundlesLoading = bundleData === undefined;
+  const bundlesLoading = bundleData === undefined && !bundlesFailed;
   const bundleMatches =
     stage === "bundle" ? matchBundles(selectedFields.map((f) => f.productId), bundleData?.bundles ?? []) : [];
   const catalogReady = (catalog?.products ?? []).length > 0;
   const visibleBundles = showMoreBundles ? bundleMatches : bundleMatches.slice(0, BUNDLES_COLLAPSED);
+
+  // Belum ada paket bundling yang pas -> langsung tampilkan produk per bidang (bukan ke WhatsApp).
+  const startFlowRef = useRef(startProductFlow);
+  startFlowRef.current = startProductFlow;
+  useEffect(() => {
+    if (stage !== "bundle" || typing || bundlesLoading || bundleMatches.length > 0) return;
+    if (autoRef.current) return;
+    autoRef.current = true;
+    const chosen = FIELDS.filter((f) => selected.includes(f.id));
+    startFlowRef.current(
+      chosen.map((f) => f.id),
+      `Belum ada paket bundling untuk kombinasi ${chosen.map((f) => f.label).join(", ")}, tapi Kakak bisa pilih program per bidang. Kita lihat satu-satu ya. `,
+    );
+  }, [stage, typing, bundlesLoading, bundleMatches.length, selected]);
+
+  const showSingles = () => {
+    pushMessage("user", "Lihat produk satuan dulu");
+    startProductFlow(
+      selectedFields.map((f) => f.id),
+      "Siap, kita lihat produk per bidang. ",
+    );
+  };
 
   const restart = () => {
     started.current = true;
@@ -415,7 +576,12 @@ export function Chatbot() {
           aria-label="Asisten rekomendasi produk"
           tabIndex={-1}
           onKeyDown={(e) => {
-            if (e.key === "Escape" && modal === null && bundleCheckout === null) setOpen(false);
+            if (
+              e.key === "Escape" &&
+              bundleCheckout === null &&
+              panelRef.current?.contains(e.target as Node)
+            )
+              setOpen(false);
           }}
           className="fixed bottom-4 right-4 z-40 flex h-[min(640px,calc(100dvh-6.5rem))] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-3xl border border-brand-mint/40 bg-white shadow-glow focus:outline-none"
         >
@@ -675,6 +841,9 @@ export function Chatbot() {
                       <Button variant="brandOutline" size="pill" onClick={goBundling}>
                         Lihat Semua Paket Bundling
                       </Button>
+                      <Button variant="brandOutline" size="pill" onClick={showSingles}>
+                        Lihat Produk Satuan Dulu
+                      </Button>
                       <a
                         href={getWhatsAppLink(
                           `Halo, usaha saya bergerak di bidang ${selectedLabels}. Saya ingin konsultasi paket bundling yang paling cocok.`,
@@ -687,122 +856,42 @@ export function Chatbot() {
                       </a>
                     </div>
                   </>
-                ) : (
-                  <>
-                    <BotBubble>
-                      Untuk kombinasi <strong>{selectedLabels}</strong>, belum ada paket bundling yang
-                      pas di daftar kami. Biar nggak salah pilih, yuk konsultasi dulu dengan tim kami
-                      🙌
-                    </BotBubble>
-                    <div className="flex flex-col gap-2 sm:pl-10">
-                      <Button variant="whatsapp" size="pill" asChild>
-                        <a
-                          href={getWhatsAppLink(
-                            `Halo, usaha saya bergerak di bidang ${selectedLabels}. Saya ingin konsultasi paket yang paling cocok.`,
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                          Konsultasi via WhatsApp
-                        </a>
-                      </Button>
-                      <Button variant="brandOutline" size="pill" onClick={goBundling}>
-                        Lihat Semua Paket Bundling
-                      </Button>
-                    </div>
-                  </>
-                )}
+                ) : null}
               </div>
             )}
 
-            {stage === "result" && resultView && !typing && (
-              <div
-                ref={anchorRef}
-                className="rounded-3xl border border-brand-mint/40 bg-white p-4 shadow-card sm:ml-10"
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${resultView.product.accent} text-brand-teal`}
-                  >
-                    <resultView.product.icon className="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-base font-extrabold leading-tight text-brand-navy">
-                      {resultView.product.name}
+            {stage === "result" && results.length > 0 && !typing && (
+              <div ref={anchorRef} className="space-y-3">
+                {results.map((r, i) => (
+                  <ProductCard
+                    key={`${r.product.id}-${r.tier}-${r.subId ?? ""}-${i}`}
+                    result={r}
+                    priceById={priceById}
+                    trialIds={trialData?.ids ?? []}
+                    showWhatsApp={results.length === 1}
+                  />
+                ))}
+                {results.length > 1 && (
+                  <div className="rounded-2xl border border-brand-mint/40 bg-brand-mint/20 p-3 sm:ml-10">
+                    <p className="text-center text-xs font-semibold text-brand-navy">
+                      Masih bingung memilih? Tanya langsung ke tim kami.
                     </p>
-                    <p className="mt-1 inline-block rounded-full bg-brand-teal/10 px-2.5 py-0.5 text-xs font-bold text-brand-teal">
-                      Versi {resultView.tierLabel}
-                      {resultView.subName ? ` · ${resultView.subName}` : ""}
-                    </p>
-                  </div>
-                </div>
-
-                <p className="mt-3 text-xs leading-relaxed text-brand-navy/80">
-                  {resultView.product.description}
-                </p>
-
-                <ul className="mt-3 space-y-1.5">
-                  {resultView.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-xs font-medium text-brand-navy">
-                      <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-gradient-brand text-white">
-                        <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />
-                      </span>
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-3 border-t border-brand-mint/40 pt-3">
-                  {resultView.price !== null ? (
-                    <p className="text-3xl font-extrabold text-brand-navy">
-                      {formatRp(resultView.price)}
-                    </p>
-                  ) : (
-                    <p className="text-sm font-semibold text-brand-navy/60">Memuat harga…</p>
-                  )}
-                  <p className="text-xs font-medium text-brand-navy/70">
-                    Bayar sekali, pakai seumur hidup
-                  </p>
-                </div>
-
-                <div className="mt-3">
-                  <BonusNote />
-                </div>
-
-                <div className="mt-3 flex flex-col gap-2">
-                  <Button
-                    variant="brand"
-                    size="pill"
-                    disabled={resultView.price === null}
-                    onClick={() => setModal("checkout")}
-                  >
-                    <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-                    Beli Sekarang
-                  </Button>
-                  {resultView.trialEnabled && (
-                    <Button variant="brandOutline" size="pill" onClick={() => setModal("trial")}>
-                      <Gift className="h-4 w-4" aria-hidden="true" />
-                      Coba Gratis Dulu
+                    <Button variant="whatsapp" size="pill" className="mt-2 w-full" asChild>
+                      <a
+                        href={getWhatsAppLink(
+                          `Halo, usaha saya bergerak di bidang ${selectedLabels}. Saya masih bingung memilih antara ${results
+                            .map((r) => `${r.product.name} Versi ${r.tier === "lengkap" ? "Lengkap" : "Standar"}`)
+                            .join(" dan ")}. Mohon dibantu rekomendasinya.`,
+                        )}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                        Tanya via WhatsApp
+                      </a>
                     </Button>
-                  )}
-                  <Button variant="brandOutline" size="pill" onClick={() => setModal("video")}>
-                    <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                    Lihat Video Tutorial
-                  </Button>
-                  <Button variant="whatsapp" size="pill" asChild>
-                    <a
-                      href={getWhatsAppLink(
-                        `Halo, saya ingin konsultasi mengenai ${resultView.product.name} Versi ${resultView.tierLabel}.`,
-                      )}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                      Tanya via WhatsApp
-                    </a>
-                  </Button>
-                </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -818,35 +907,6 @@ export function Chatbot() {
             )}
           </div>
         </div>
-      )}
-
-      {resultView && (
-        <>
-          <CheckoutModal
-            open={modal === "checkout"}
-            onOpenChange={(v) => setModal(v ? "checkout" : null)}
-            productId={resultView.dbId}
-            productName={resultView.product.name}
-            tierLabel={resultView.tierLabel}
-            price={resultView.price ?? 0}
-          />
-          {resultView.trialEnabled && (
-            <TrialModal
-              open={modal === "trial"}
-              onOpenChange={(v) => setModal(v ? "trial" : null)}
-              productId={resultView.dbId}
-              productName={resultView.product.name}
-              tierLabel={resultView.tierLabel}
-            />
-          )}
-          <VideoTutorialModal
-            open={modal === "video"}
-            onOpenChange={(v) => setModal(v ? "video" : null)}
-            productName={resultView.product.name}
-            tierLabel={resultView.tierLabel}
-            videoId={resultView.product.youtubeVideoId[resultView.tier]}
-          />
-        </>
       )}
 
       {bundleCheckout && (
