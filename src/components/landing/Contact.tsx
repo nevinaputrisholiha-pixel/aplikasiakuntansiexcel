@@ -45,7 +45,7 @@ export function Contact() {
               <ContactCard
                 icon={Phone}
                 label="Telepon / WhatsApp"
-                value="+62 851-1708-5200"
+                value="0851 1708 5200"
                 href={getWhatsAppLink()}
               />
               <ContactCard

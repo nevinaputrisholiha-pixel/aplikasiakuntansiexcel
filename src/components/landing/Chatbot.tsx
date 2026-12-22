@@ -130,7 +130,7 @@ function BotBubble({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-start gap-2">
       <Avatar />
-      <div className="max-w-[85%] rounded-2xl rounded-tl-md border border-brand-mint/40 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-brand-navy shadow-soft">
+      <div className="max-w-[85%] whitespace-pre-line rounded-2xl rounded-tl-md border border-brand-mint/40 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-brand-navy shadow-soft">
         {children}
       </div>
     </div>
@@ -508,8 +508,13 @@ export function Chatbot() {
   };
 
   // ----- harga dan nama produk dari database -----
-  const priceById = new Map((catalog?.products ?? []).map((p) => [p.id, p.price] as const));
-  const nameById = new Map((catalog?.products ?? []).map((p) => [p.id, p.name] as const));
+  const priceById = new Map<string, number>();
+  const nameById = new Map<string, string>();
+  for (const p of catalog?.products ?? []) {
+    if (!p.id) continue; // kolom view bisa bernilai null
+    if (typeof p.price === "number") priceById.set(p.id, p.price);
+    if (p.name) nameById.set(p.id, p.name);
+  }
 
   // ----- data rekomendasi bundling (pilihan > 1 bidang) -----
   const selectedFields = FIELDS.filter((f) => selected.includes(f.id));
@@ -530,7 +535,7 @@ export function Chatbot() {
     const chosen = FIELDS.filter((f) => selected.includes(f.id));
     startFlowRef.current(
       chosen.map((f) => f.id),
-      `Belum ada paket bundling untuk kombinasi ${chosen.map((f) => f.label).join(", ")}, tapi Kakak bisa pilih program per bidang. Kita lihat satu-satu ya. `,
+      `Belum ada paket bundling untuk kombinasi ${chosen.map((f) => f.label).join(", ")}, tapi Kakak bisa pilih program per bidang. Kita lihat satu-satu ya.\n\n`,
     );
   }, [stage, typing, bundlesLoading, bundleMatches.length, selected]);
 
@@ -538,7 +543,7 @@ export function Chatbot() {
     pushMessage("user", "Lihat produk satuan dulu");
     startProductFlow(
       selectedFields.map((f) => f.id),
-      "Siap, kita lihat produk per bidang. ",
+      "Siap, kita lihat produk per bidang.\n\n",
     );
   };
 

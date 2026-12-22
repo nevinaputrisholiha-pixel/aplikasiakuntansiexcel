@@ -424,6 +424,6 @@ export const faqs = [
   },
   {
     q: "Bagaimana jika ada kendala saat penggunaan?",
-    a: "Tersedia dukungan purna jual melalui Telepon/WhatsApp 0852 1355 6300 atau halaman Hubungi Kami.",
+    a: "Tersedia dukungan purna jual melalui Telepon/WhatsApp 0851 1708 5200 atau halaman Hubungi Kami.",
   },
 ];
