@@ -50,8 +50,8 @@ const FIELDS: {
   { id: "dagang", label: "Dagang / Toko", productId: "dagang" },
   { id: "manufaktur", label: "Manufaktur / Produksi", productId: "manufaktur" },
   { id: "konstruksi", label: "Konstruksi", productId: "kontraktor", onlyLengkap: true },
-  { id: "stok", label: "Stok Barang saja", productId: "stok" },
-  { id: "bukukas", label: "Hanya catat kas", productId: "bukukas", onlyLengkap: true },
+  { id: "stok", label: "Stok Barang", productId: "stok" },
+  { id: "bukukas", label: "Pencatatan kas", productId: "bukukas", onlyLengkap: true },
 ];
 
 const GREETING =
